@@ -59,7 +59,7 @@ EOF
         chmod +x /usr/local/bin/sudo
     fi
     apt-get update -y
-    apt-get install -y ca-certificates wget
+    apt-get install -y ca-certificates curl git wget
     if [[ -f /var/cache/proxy.crt ]]; then
         cp /var/cache/proxy.crt /usr/local/share/ca-certificates/rbe-proxy.crt
         update-ca-certificates
@@ -69,6 +69,8 @@ EOF
         export NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-/var/cache/proxy.crt}"
         export GIT_SSL_CAINFO="${GIT_SSL_CAINFO:-/var/cache/proxy.crt}"
     fi
+    "${TOOL_DIR}/buildutils/setup_build_env.sh"
+    (cd "${REPO_DIR}/base/cvd" && bazel build //:build_compilation_mode_txt)
 fi
 
 "${TOOL_DIR}/buildutils/build_packages.sh" -r "${BAZEL_REMOTE_CACHE}" -c "${CACHE_VERSION}"
