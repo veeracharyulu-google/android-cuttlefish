@@ -67,11 +67,16 @@ REPO_DIR="$(realpath "$(dirname "$0")"/..)"
 TOOL_DIR="${REPO_DIR}/tools"
 
 rbe_pkg_tmpdir=""
+rbe_removed_dockerenv=false
 function cleanup_rbe_tmp() {
   set +e
+  if [[ "${rbe_removed_dockerenv}" == true ]] && [[ ! -e /.dockerenv ]]; then
+    touch /.dockerenv 2>/dev/null || true
+  fi
   if [[ -n "${rbe_pkg_tmpdir}" ]]; then
     rm -rf "${rbe_pkg_tmpdir}"
   fi
+  rm -f "${REPO_DIR}/e2etests"/bazel-* 2>/dev/null || true
 }
 trap cleanup_rbe_tmp EXIT
 
@@ -144,6 +149,7 @@ EOF
     adb \
     ca-certificates \
     curl \
+    default-jre-headless \
     git \
     iproute2 \
     kmod \
@@ -171,6 +177,18 @@ EOF
     "${extra_pkgs[@]}"
 
   configure_rbe_proxy_and_sudoers
+
+  # Cuttlefish's adb_flags.cpp disables adb_connector whenever
+  # IsRunningInContainer() sees /.dockerenv, causing `adb wait-for-device` to
+  # time out on RBE host-container runs (e.g. graphics_tests / RunXts). Remove
+  # /.dockerenv and pair with DISABLE_CROSVM_SANDBOX=true so crosvm keeps
+  # --enable_sandbox=false safely inside the RBE container.
+  if [[ -e /.dockerenv ]]; then
+    if mountpoint -q /.dockerenv 2>/dev/null; then
+      umount /.dockerenv || umount -l /.dockerenv || true
+    fi
+    rm -f /.dockerenv && rbe_removed_dockerenv=true
+  fi
 
   getent group kvm >/dev/null 2>&1 || groupadd -r kvm
 
@@ -241,7 +259,7 @@ if [[ "${KOKORO_JOB_CLUSTER:-}" == "RBE" ]]; then
   fi
 
   test_exit_code=0
-  sudo -H -u testrunner CREDENTIAL_SOURCE=gce "${TOOL_DIR}/testutils/runcvde2etests_v2.sh" \
+  sudo -H -u testrunner CREDENTIAL_SOURCE=gce DISABLE_CROSVM_SANDBOX=true "${TOOL_DIR}/testutils/runcvde2etests_v2.sh" \
     -c "${config}" \
     -i "${runner_index}" \
     -n "${runners_total}" || test_exit_code=$?

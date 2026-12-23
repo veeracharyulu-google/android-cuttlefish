@@ -115,6 +115,7 @@ function cleanup_rbe() {
   if [[ -n "${rbe_ext4_img}" ]]; then
     rm -f "${rbe_ext4_img}" || true
   fi
+  rm -f "${REPO_DIR}/e2etests"/bazel-* 2>/dev/null || true
 }
 trap cleanup_rbe EXIT
 
@@ -175,8 +176,11 @@ EOF
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
   apt-get install -y --no-install-recommends \
+    aapt \
+    adb \
     ca-certificates \
     curl \
+    default-jre-headless \
     e2fsprogs \
     fuse-overlayfs \
     git \
@@ -191,6 +195,14 @@ EOF
     wget \
     zip
   apt-get install -y podman
+  mount --make-rshared / || true
+  # On RBE GPU pools (runtime: "nvidia"), nvidia-container-runtime overmounts
+  # paths under /proc, which causes Linux mnt_already_visible() to reject
+  # mounting procfs inside rootless Podman's user namespace with EPERM. Mount a
+  # fresh uncovered procfs on /proc so rootless Podman succeeds cleanly.
+  if awk '$2 ~ /^\/proc\//' /proc/mounts | grep -q .; then
+    mount -t proc proc /proc
+  fi
 
   # Mount a sparse loopback ext4 filesystem so Podman's rootless_storage_path,
   # /tmp, and /var/tmp are not backed by overlayfs (avoids EINVAL on :O mounts).
@@ -322,6 +334,9 @@ if [[ "${KOKORO_JOB_CLUSTER:-}" == "RBE" ]]; then
     /etc/init.d/cuttlefish-podcvd start
   fi
   chmod a+rw /dev/net/tun || true
+  if [[ "${config}" == "${CONFIG_PODCVD_WITH_GPU}" ]]; then
+    chmod a+rw /dev/nvidia* /dev/dri/* 2>/dev/null || true
+  fi
 
   make_traversable "${REPO_DIR}"
   make_traversable "$(pwd -P)"

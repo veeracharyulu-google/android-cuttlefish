@@ -178,6 +178,10 @@ if [[ -n "$CREDENTIAL_SOURCE" ]]; then
   credential_arg="--test_env=CREDENTIAL_SOURCE=${CREDENTIAL_SOURCE}"
 fi
 
+if [[ -n "${DISABLE_CROSVM_SANDBOX:-}" ]]; then
+  config_test_args+=(--test_env="DISABLE_CROSVM_SANDBOX=${DISABLE_CROSVM_SANDBOX}")
+fi
+
 # --zip_undeclared_test_outputs triggers the creation of the outputs.zip file
 # everything written to $TEST_UNDECLARED_OUTPUTS_DIR is put into this zip
 bazel test \
